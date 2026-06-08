@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Custom Note App</title>
+
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+	<style>
+		:root {
+			--bg: #f5f5f7;
+			--sidebar: #ffffff;
+			--card: #ffffff;
+			--text: #111827;
+			--muted: #6b7280;
+			--border: #e5e7eb;
+			--primary: #6366f1;
+			--primary-dark: #4f46e5;
+			--danger: #ef4444;
+			--note-bg: #ffffff;
+			--radius: 18px;
+			--font-size: 16px;
+			--font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+		}
+
+		body.dark {
+			--bg: #0f172a;
+			--sidebar: #111827;
+			--card: #1f2937;
+			--text: #f9fafb;
+			--muted: #9ca3af;
+			--border: #374151;
+			--primary: #818cf8;
+			--primary-dark: #6366f1;
+			--note-bg: #111827;
+		}
+
+		body.warm {
+			--bg: #fff7ed;
+			--sidebar: #fffbeb;
+			--card: #fff7ed;
+			--text: #431407;
+			--muted: #9a3412;
+			--border: #fed7aa;
+			--primary: #f97316;
+			--primary-dark: #ea580c;
+			--note-bg: #fff7ed;
+		}
+
+		body.forest {
+			--bg: #ecfdf5;
+			--sidebar: #f0fdf4;
+			--card: #f0fdf4;
+			--text: #052e16;
+			--muted: #166534;
+			--border: #86efac;
+			--primary: #16a34a;
+			--primary-dark: #15803d;
+			--note-bg: #f0fdf4;
+		}
+
+		* {
+			box-sizing: border-box;
+		}
+
+		body {
+			margin: 0;
+			background: var(--bg);
+			color: var(--text);
+			font-family: var(--font-family);
+			font-size: var(--font-size);
+		}
+
+		button,
+		input,
+		select {
+			font: inherit;
+		}
+
+		button {
+			border: none;
+			border-radius: 12px;
+			padding: 10px 14px;
+			cursor: pointer;
+			background: var(--primary);
+			color: white;
+			transition: 0.2s;
+		}
+
+		button:hover {
+			background: var(--primary-dark);
+			transform: translateY(-1px);
+		}
+
+		button.secondary {
+			background: transparent;
+			color: var(--text);
+			border: 1px solid var(--border);
+		}
+
+		button.danger {
+			background: var(--danger);
+		}
+
+		button.small {
+			padding: 7px 10px;
+			font-size: 14px;
+		}
+
+		.app {
+			min-height: 100vh;
+			display: grid;
+			grid-template-columns: 330px 1fr;
+		}
+
+		.sidebar {
+			background: var(--sidebar);
+			border-right: 1px solid var(--border);
+			padding: 18px;
+			overflow-y: auto;
+		}
+
+		.logo {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			margin-bottom: 18px;
+		}
+
+		.logo h1 {
+			font-size: 22px;
+			margin: 0;
+		}
+
+		.search,
+		.select,
+		.input {
+			width: 100%;
+			padding: 11px 12px;
+			border-radius: 12px;
+			border: 1px solid var(--border);
+			background: var(--bg);
+			color: var(--text);
+			outline: none;
+		}
+
+		.search:focus,
+		.select:focus,
+		.input:focus {
+			border-color: var(--primary);
+		}
+
+		.controls {
+			display: grid;
+			gap: 10px;
+			margin: 14px 0;
+		}
+
+		.row {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 10px;
+		}
+
+		.notes-list {
+			display: grid;
+			gap: 10px;
+			margin-top: 16px;
+		}
+
+		.note-card {
+			background: var(--card);
+			border: 1px solid var(--border);
+			border-radius: var(--radius);
+			padding: 14px;
+			cursor: pointer;
+			transition: 0.2s;
+		}
+
+		.note-card:hover {
+			border-color: var(--primary);
+			transform: translateY(-2px);
+		}
+
+		.note-card.active {
+			border-color: var(--primary);
+			background: color-mix(in srgb, var(--primary) 12%, var(--card));
+		}
+
+		.note-card h3 {
+			margin: 0 0 6px;
+			font-size: 16px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.note-card p {
+			margin: 0;
+			color: var(--muted);
+			font-size: 13px;
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+		}
+
+		.tag {
+			display: inline-block;
+			margin-top: 8px;
+			margin-right: 5px;
+			padding: 3px 8px;
+			font-size: 12px;
+			border-radius: 999px;
+			color: var(--primary);
+			background: color-mix(in srgb, var(--primary) 14%, transparent);
+		}
+
+		.main {
+			padding: 24px;
+			overflow-y: auto;
+		}
+
+		.editor-box {
+			max-width: 1000px;
+			margin: 0 auto;
+			background: var(--card);
+			border: 1px solid var(--border);
+			border-radius: 24px;
+			overflow: hidden;
+			box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08);
+		}
+
+		.toolbar {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+			padding: 14px;
+			border-bottom: 1px solid var(--border);
+		}
+
+		.note-header {
+			padding: 22px;
+			display: grid;
+			gap: 12px;
+		}
+
+		.title {
+			width: 100%;
+			font-size: 34px;
+			font-weight: 800;
+			background: transparent;
+			color: var(--text);
+			border: none;
+			outline: none;
+		}
+
+		.meta-row {
+			display: grid;
+			grid-template-columns: 1fr 140px;
+			gap: 10px;
+		}
+
+		.editor {
+			min-height: 520px;
+			background: var(--note-bg);
+			padding: 24px;
+			line-height: 1.7;
+			outline: none;
+		}
+
+		.editor:empty::before {
+			content: "Start writing your note...";
+			color: var(--muted);
+		}
+
+		.editor img {
+			max-width: 100%;
+			border-radius: 16px;
+			display: block;
+			margin: 16px 0;
+			box-shadow: 0 8px 25px rgba(0, 0, 0, 0.16);
+		}
+
+		.status {
+			padding: 12px 18px;
+			border-top: 1px solid var(--border);
+			color: var(--muted);
+			font-size: 14px;
+			display: flex;
+			justify-content: space-between;
+			gap: 12px;
+			flex-wrap: wrap;
+		}
+
+		.empty {
+			height: 70vh;
+			display: grid;
+			place-items: center;
+			text-align: center;
+			color: var(--muted);
+		}
+
+		.hidden {
+			display: none;
+		}
+
+		@media (max-width: 850px) {
+			.app {
+				grid-template-columns: 1fr;
+			}
+
+			.sidebar {
+				border-right: none;
+				border-bottom: 1px solid var(--border);
+			}
+
+			.main {
+				padding: 14px;
+			}
+
+			.meta-row {
+				grid-template-columns: 1fr;
+			}
+
+			.title {
+				font-size: 26px;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="app">
+		<aside class="sidebar">
+			<div class="logo">
+				<h1>📝 Notes</h1>
+				<button class="small" onclick="createNote()">New</button>
+			</div>
+
+			<input id="searchInput" class="search" placeholder="Search notes..." oninput="renderNotes()" />
+
+			<div class="controls">
+				<div class="row">
+					<select id="themeSelect" class="select" onchange="saveSettings()">
+						<option value="">Light</option>
+						<option value="dark">Dark</option>
+						<option value="warm">Warm</option>
+						<option value="forest">Forest</option>
+					</select>
+
+					<select id="fontSizeSelect" class="select" onchange="saveSettings()">
+						<option value="14px">Small</option>
+						<option value="16px">Medium</option>
+						<option value="18px">Large</option>
+						<option value="20px">XL</option>
+					</select>
+				</div>
+
+				<select id="fontSelect" class="select" onchange="saveSettings()">
+					<option value='Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'>Modern</option>
+					<option value='Georgia, "Times New Roman", serif'>Serif</option>
+					<option value='"Courier New", monospace'>Monospace</option>
+					<option value='Arial, Helvetica, sans-serif'>Arial</option>
+				</select>
+			</div>
+
+			<div id="notesList" class="notes-list"></div>
+		</aside>
+
+		<main class="main">
+			<div id="emptyState" class="empty hidden">
+				<div>
+					<h2>No note selected</h2>
+					<p>Create a note to start writing.</p>
+					<button onclick="createNote()">Create note</button>
+				</div>
+			</div>
+
+			<section id="editorBox" class="editor-box hidden">
+				<div class="toolbar">
+					<button class="secondary small" onclick="command('bold')"><b>B</b></button>
+					<button class="secondary small" onclick="command('italic')"><i>I</i></button>
+					<button class="secondary small" onclick="command('underline')"><u>U</u></button>
+					<button class="secondary small" onclick="command('insertUnorderedList')">• List</button>
+					<button class="secondary small" onclick="command('insertOrderedList')">1. List</button>
+					<button class="secondary small" onclick="heading()">Heading</button>
+					<button class="secondary small" onclick="quote()">Quote</button>
+					<button class="secondary small" onclick="checkbox()">Checkbox</button>
+					<button class="secondary small" onclick="document.getElementById('imageInput').click()">Photo</button>
+					<button class="secondary small" onclick="downloadPDF()">Download PDF</button>
+					<button class="danger small" onclick="deleteNote()">Delete</button>
+
+					<input id="imageInput" class="hidden" type="file" accept="image/*" onchange="uploadImage(event)" />
+				</div>
+
+				<div id="pdfArea">
+					<div class="note-header">
+						<input id="titleInput" class="title" placeholder="Untitled note" oninput="saveNote()" />
+
+						<div class="meta-row">
+							<input id="tagsInput" class="input" placeholder="Tags: school, ideas, work" oninput="saveNote()" />
+							<input id="colorInput" class="input" type="color" value="#ffffff" oninput="saveNote()" />
+						</div>
+					</div>
+
+					<div id="editor" class="editor" contenteditable="true" oninput="saveNote()"></div>
+				</div>
+
+				<div class="status">
+					<span id="saveStatus">Ready</span>
+					<span id="wordCount">0 words</span>
+				</div>
+			</section>
+		</main>
+	</div>
+
+	<script>
+		const NOTES_KEY = "one_file_notes_app_notes";
+		const SETTINGS_KEY = "one_file_notes_app_settings";
+
+		let notes = [];
+		let currentId = null;
+		let saveTimer = null;
+
+		function id() {
+			return Date.now().toString(36) + Math.random().toString(36).slice(2);
+		}
+
+		function load() {
+			notes = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
+
+			const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+			document.body.className = settings.theme || "";
+			document.documentElement.style.setProperty("--font-size", settings.fontSize || "16px");
+			document.documentElement.style.setProperty("--font-family", settings.font || 'Inter, system-ui, sans-serif');
+
+			document.getElementById("themeSelect").value = settings.theme || "";
+			document.getElementById("fontSizeSelect").value = settings.fontSize || "16px";
+			document.getElementById("fontSelect").value = settings.font || 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+			if (notes.length === 0) {
+				createNote();
+			} else {
+				currentId = notes[0].id;
+				render();
+			}
+		}
+
+		function saveAll() {
+			localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+		}
+
+		function saveSettings() {
+			const settings = {
+				theme: document.getElementById("themeSelect").value,
+				fontSize: document.getElementById("fontSizeSelect").value,
+				font: document.getElementById("fontSelect").value
+			};
+
+			localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+
+			document.body.className = settings.theme;
+			document.documentElement.style.setProperty("--font-size", settings.fontSize);
+			document.documentElement.style.setProperty("--font-family", settings.font);
+		}
+
+		function currentNote() {
+			return notes.find(note => note.id === currentId);
+		}
+
+		function createNote() {
+			const note = {
+				id: id(),
+				title: "Untitled note",
+				content: "",
+				tags: [],
+				color: "#ffffff",
+				createdAt: new Date().toISOString(),
+				updatedAt: new Date().toISOString()
+			};
+
+			notes.unshift(note);
+			currentId = note.id;
+			saveAll();
+			render();
+
+			setTimeout(() => {
+				document.getElementById("titleInput").focus();
+				document.getElementById("titleInput").select();
+			}, 50);
+		}
+
+		function selectNote(noteId) {
+			currentId = noteId;
+			render();
+		}
+
+		function deleteNote() {
+			const note = currentNote();
+			if (!note) return;
+
+			if (!confirm("Delete this note?")) return;
+
+			notes = notes.filter(n => n.id !== currentId);
+			currentId = notes[0]?.id || null;
+
+			saveAll();
+			render();
+		}
+
+		function saveNote() {
+			const note = currentNote();
+			if (!note) return;
+
+			note.title = document.getElementById("titleInput").value.trim() || "Untitled note";
+			note.content = document.getElementById("editor").innerHTML;
+			note.tags = document.getElementById("tagsInput").value
+				.split(",")
+				.map(tag => tag.trim())
+				.filter(Boolean);
+			note.color = document.getElementById("colorInput").value;
+			note.updatedAt = new Date().toISOString();
+
+			document.documentElement.style.setProperty("--note-bg", note.color);
+			document.getElementById("saveStatus").textContent = "Saving...";
+
+			clearTimeout(saveTimer);
+			saveTimer = setTimeout(() => {
+				saveAll();
+				renderNotes();
+				updateWordCount();
+				document.getElementById("saveStatus").textContent = "Saved";
+			}, 250);
+		}
+
+		function render() {
+			renderNotes();
+			renderEditor();
+		}
+
+		function renderNotes() {
+			const list = document.getElementById("notesList");
+			const search = document.getElementById("searchInput").value.toLowerCase();
+
+			const filtered = notes.filter(note => {
+				const text = [
+					note.title,
+					htmlToText(note.content),
+					...(note.tags || [])
+				].join(" ").toLowerCase();
+
+				return text.includes(search);
+			});
+
+			list.innerHTML = filtered.map(note => `
+				<div class="note-card ${note.id === currentId ? "active" : ""}" onclick="selectNote('${note.id}')">
+					<h3>${escapeHTML(note.title)}</h3>
+					<p>${escapeHTML(htmlToText(note.content) || "Empty note")}</p>
+					${(note.tags || []).slice(0, 3).map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join("")}
+				</div>
+			`).join("");
+		}
+
+		function renderEditor() {
+			const note = currentNote();
+
+			if (!note) {
+				document.getElementById("emptyState").classList.remove("hidden");
+				document.getElementById("editorBox").classList.add("hidden");
+				return;
+			}
+
+			document.getElementById("emptyState").classList.add("hidden");
+			document.getElementById("editorBox").classList.remove("hidden");
+
+			document.getElementById("titleInput").value = note.title;
+			document.getElementById("editor").innerHTML = note.content;
+			document.getElementById("tagsInput").value = (note.tags || []).join(", ");
+			document.getElementById("colorInput").value = note.color || "#ffffff";
+
+			document.documentElement.style.setProperty("--note-bg", note.color || "#ffffff");
+			document.getElementById("saveStatus").textContent = "Ready";
+
+			updateWordCount();
+		}
+
+		function command(cmd) {
+			document.execCommand(cmd, false, null);
+			document.getElementById("editor").focus();
+			saveNote();
+		}
+
+		function heading() {
+			document.execCommand("formatBlock", false, "h2");
+			saveNote();
+		}
+
+		function quote() {
+			document.execCommand("formatBlock", false, "blockquote");
+			saveNote();
+		}
+
+		function checkbox() {
+			document.execCommand("insertHTML", false, `<label><input type="checkbox"> Task</label><br>`);
+			saveNote();
+		}
+
+		function uploadImage(event) {
+			const file = event.target.files[0];
+			if (!file) return;
+
+			if (!file.type.startsWith("image/")) {
+				alert("Please upload an image.");
+				return;
+			}
+
+			if (file.size > 4 * 1024 * 1024) {
+				alert("Image is too large. Please choose an image under 4MB.");
+				return;
+			}
+
+			const reader = new FileReader();
+
+			reader.onload = function(e) {
+				document.execCommand("insertHTML", false, `<img src="${e.target.result}" alt="Uploaded image">`);
+				saveNote();
+			};
+
+			reader.readAsDataURL(file);
+			event.target.value = "";
+		}
+
+		async function downloadPDF() {
+			const note = currentNote();
+			if (!note) return;
+
+			document.getElementById("saveStatus").textContent = "Creating PDF...";
+
+			const area = document.getElementById("pdfArea");
+
+			const canvas = await html2canvas(area, {
+				scale: 2,
+				backgroundColor: getComputedStyle(document.body).getPropertyValue("--card")
+			});
+
+			const imgData = canvas.toDataURL("image/png");
+			const { jsPDF } = window.jspdf;
+
+			const pdf = new jsPDF("p", "mm", "a4");
+			const pageWidth = pdf.internal.pageSize.getWidth();
+			const pageHeight = pdf.internal.pageSize.getHeight();
+
+			const imgWidth = pageWidth;
+			const imgHeight = canvas.height * imgWidth / canvas.width;
+
+			let heightLeft = imgHeight;
+			let position = 0;
+
+			pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+			heightLeft -= pageHeight;
+
+			while (heightLeft > 0) {
+				position = heightLeft - imgHeight;
+				pdf.addPage();
+				pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+				heightLeft -= pageHeight;
+			}
+
+			const fileName = safeFileName(note.title) + ".pdf";
+			pdf.save(fileName);
+
+			document.getElementById("saveStatus").textContent = "PDF downloaded";
+		}
+
+		function updateWordCount() {
+			const text = document.getElementById("editor").innerText.trim();
+			const words = text ? text.split(/\s+/).length : 0;
+			document.getElementById("wordCount").textContent = `${words} words`;
+		}
+
+		function htmlToText(html) {
+			const div = document.createElement("div");
+			div.innerHTML = html || "";
+			return div.innerText || "";
+		}
+
+		function escapeHTML(text) {
+			return String(text || "")
+				.replaceAll("&", "&amp;")
+				.replaceAll("<", "&lt;")
+				.replaceAll(">", "&gt;")
+				.replaceAll('"', "&quot;")
+				.replaceAll("'", "&#039;");
+		}
+
+		function safeFileName(name) {
+			return String(name || "note")
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/gi, "-")
+				.replace(/^-+|-+$/g, "")
+				.slice(0, 80) || "note";
+		}
+
+		document.addEventListener("keydown", function(e) {
+			const mod = e.ctrlKey || e.metaKey;
+
+			if (mod && e.key.toLowerCase() === "s") {
+				e.preventDefault();
+				saveNote();
+			}
+
+			if (mod && e.key.toLowerCase() === "b") {
+				e.preventDefault();
+				command("bold");
+			}
+
+			if (mod && e.key.toLowerCase() === "i") {
+				e.preventDefault();
+				command("italic");
+			}
+		});
+
+		window.addEventListener("beforeunload", saveAll);
+
+		load();
+	</script>
+</body>
+</html>
